@@ -1,0 +1,162 @@
+<!DOCTYPE html><html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Predator Tactics 2D</title>
+  <style>
+    body { margin: 0; background: #000; color: #0f0; font-family: monospace; }
+    #gameCanvas { display: block; margin: auto; background: #111; }
+    #ui { text-align: center; padding: 8px; }
+    button { margin: 4px; padding: 8px 12px; border: none; border-radius: 8px; background: #222; color: #0f0; font-weight: bold; }
+    button:disabled { background: #333; color: #666; }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas" width="480" height="480"></canvas>
+  <div id="ui">
+    <button id="moveBtn">Move</button>
+    <button id="shootBtn">Shoot</button>
+    <button id="maskBtn">Thermal Mask</button>
+    <button id="endBtn">End Turn</button>
+  </div>
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const gridSize = 10;
+    const cellSize = 48;
+    const playerColor = "#0f0";
+    const enemyColor = "#f00";let currentTurn = 'player';
+
+class Unit {
+  constructor(x, y, type) {
+    this.x = x;
+    this.y = y;
+    this.type = type;
+    this.hp = 5;
+    this.ap = 4;
+    this.mask = 0;
+    this.alive = true;
+  }
+  draw() {
+    ctx.fillStyle = this.type === 'player' ? playerColor : enemyColor;
+    ctx.beginPath();
+    ctx.arc(this.x * cellSize + cellSize/2, this.y * cellSize + cellSize/2, 16, 0, Math.PI * 2);
+    ctx.fill();
+    if(this.type==='player') {
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(this.x * cellSize + 12, this.y * cellSize + 16, 24, 6);
+    }
+  }
+}
+
+let units = [
+  new Unit(1,1,'player'),
+  new Unit(8,8,'enemy'),
+  new Unit(6,2,'enemy')
+];
+
+function drawGrid() {
+  ctx.fillStyle = '#111';
+  ctx.fillRect(0,0,canvas.width, canvas.height);
+  ctx.strokeStyle = '#333';
+  for(let i=0;i<=gridSize;i++) {
+    ctx.beginPath();
+    ctx.moveTo(i*cellSize,0);
+    ctx.lineTo(i*cellSize,canvas.height);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0,i*cellSize);
+    ctx.lineTo(canvas.width,i*cellSize);
+    ctx.stroke();
+  }
+}
+
+function drawUnits() {
+  for(const u of units) {
+    if(u.alive) u.draw();
+  }
+}
+
+function render() {
+  drawGrid();
+  drawUnits();
+}
+
+// basic click handling
+canvas.addEventListener('click', e => {
+  if(currentTurn !== 'player') return;
+  let rect = canvas.getBoundingClientRect();
+  let cx = Math.floor((e.clientX - rect.left)/cellSize);
+  let cy = Math.floor((e.clientY - rect.top)/cellSize);
+  let player = units.find(u=>u.type==='player'&&u.alive);
+  if(!player) return;
+  if(mode==='move' && player.ap>0) {
+    if(Math.abs(player.x-cx)+Math.abs(player.y-cy) <= player.ap) {
+      player.x = cx; player.y = cy; player.ap = 0;
+      playSound(moveSnd);
+    }
+  }
+  if(mode==='shoot' && player.ap>=2) {
+    let enemy = units.find(u=>u.x===cx && u.y===cy && u.type==='enemy' && u.alive);
+    if(enemy) {
+      enemy.hp -= player.mask>0 ? 3 : 2;
+      if(enemy.hp<=0) { enemy.alive=false; playSound(deadSnd); } else { playSound(shootSnd); }
+      player.ap -= 2;
+    }
+  }
+  render();
+});
+
+let mode = 'move';
+document.getElementById('moveBtn').onclick=()=>{mode='move';};
+document.getElementById('shootBtn').onclick=()=>{mode='shoot';};
+document.getElementById('maskBtn').onclick=()=>{
+  let p=units.find(u=>u.type==='player');
+  if(p && p.ap>=1) { p.mask=2; p.ap-=1; playSound(maskSnd);} render();
+};
+document.getElementById('endBtn').onclick=()=>{
+  endTurn();
+};
+
+function endTurn() {
+  let p = units.find(u=>u.type==='player');
+  if(p) { p.ap=4; if(p.mask>0) p.mask--; }
+  currentTurn = currentTurn==='player' ? 'enemy':'player';
+  if(currentTurn==='enemy') { enemyTurn(); }
+  render();
+}
+
+function enemyTurn() {
+  let enemies = units.filter(u=>u.type==='enemy'&&u.alive);
+  let p = units.find(u=>u.type==='player'&&u.alive);
+  if(!p) return;
+  for(const e of enemies) {
+    if(Math.abs(e.x-p.x)+Math.abs(e.y-p.y)<=1) {
+      p.hp -= 1;
+      playSound(hitSnd);
+      if(p.hp<=0) { p.alive=false; playSound(deadSnd);} 
+    } else {
+      if(e.x<p.x) e.x++; else if(e.x>p.x) e.x--;
+      if(e.y<p.y) e.y++; else if(e.y>p.y) e.y--;
+    }
+  }
+  currentTurn='player';
+}
+
+function playSound(dataUrl) {
+  let a = new Audio(dataUrl);
+  a.play();
+}
+
+// simple base64 wav sounds
+const moveSnd = "data:audio/wav;base64,UklGRlIAAABXQVZFZm10IBAAAAABAAEA..."; // trimmed example
+const shootSnd = moveSnd;
+const hitSnd = moveSnd;
+const deadSnd = moveSnd;
+const maskSnd = moveSnd;
+
+render();
+
+  </script>
+</body>
+</html>
